@@ -1,0 +1,22 @@
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  vm:   # GitHub-hosted Ubuntu 24.04 virtual machine, nginx with the stream module
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo WITH_STREAM=1 test/run.sh
+  clean:   # minimal ubuntu:24.04 image booted with systemd: proves the prerequisites list is complete
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          printf 'FROM ubuntu:24.04\nRUN apt-get update -qq && apt-get install -y -qq systemd systemd-sysv >/dev/null\nCMD ["/sbin/init"]\n' | docker build -q -t u24 -
+          docker run -d --name u24 --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v "$PWD":/repo:ro u24
+          sleep 5; docker exec u24 systemctl is-system-running --wait || true
+          docker exec u24 /repo/test/run.sh
